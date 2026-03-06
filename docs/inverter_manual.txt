@@ -1,0 +1,54 @@
+INVERTER MAINTENANCE MANUAL - SECTION 1: SAFETY PROCEDURES
+
+Section 1.1 - De-energization Protocol
+Before performing any maintenance on electrical inverter systems, the following steps must be completed in order:
+1. Switch off the main circuit breaker on panel B
+2. Lock out the breaker using an approved lockout device
+3. Wait minimum 5 minutes for capacitor discharge
+4. Verify zero voltage using a calibrated multimeter on all terminals
+5. Only proceed after confirmed zero reading on all test points
+
+Section 1.2 - Capacitor Hazard Warning
+Industrial capacitors retain dangerous charge even after power is removed.
+Capacitors in this inverter bank can hold up to 800V DC for up to 30 minutes after shutdown.
+Never assume a capacitor is discharged. Always verify with a multimeter.
+Discharge time varies with temperature and load history.
+
+Section 1.3 - Personal Protective Equipment
+Required PPE for inverter maintenance:
+- Class 2 insulated gloves rated for 17,000V minimum
+- Safety glasses with side shields
+- Arc flash face shield for work near live components
+- Non-conductive footwear
+
+Section 2.1 - Terminal Block Maintenance
+Before touching any terminal block:
+1. Confirm de-energization per Section 1.1
+2. Use insulated screwdrivers only
+3. Torque specifications: 2.5 Nm for M4 terminals, 4.0 Nm for M6 terminals
+4. Never exceed torque specifications - overtightening damages terminal insulators
+
+Section 2.2 - Capacitor Replacement
+Required tools: insulated screwdrivers, multimeter, capacitor discharge tool
+Step 1: Complete full de-energization per Section 1.1
+Step 2: Manually discharge capacitor using discharge tool - connect across terminals for 30 seconds
+Step 3: Verify zero charge with multimeter
+Step 4: Remove mounting screws using insulated screwdriver
+Step 5: Replace capacitor - note polarity markings before removal
+Step 6: Torque mounting screws to 2.0 Nm
+Step 7: Verify connections before re-energization
+
+Section 3.1 - Emergency Procedures
+If electrical contact occurs:
+1. Do not touch the person if they are still in contact with live electrical
+2. Immediately switch off main power at panel B
+3. Call emergency services - dial 911
+4. Do not move the person unless immediate danger exists
+5. Begin CPR only after confirming power is off
+
+Section 3.2 - Arc Flash Response
+If arc flash occurs:
+1. Evacuate the immediate area
+2. Activate fire suppression if fire present
+3. Call emergency services immediately
+4. Do not re-enter area until cleared by safety officer

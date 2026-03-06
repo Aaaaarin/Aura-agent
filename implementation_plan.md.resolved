@@ -1,0 +1,170 @@
+# AURA Multi-Agent Refactoring Plan
+
+## 1. System Architecture Diagram
+
+```mermaid
+graph TD
+    UI[Frontend Client / Technician] -->|Audio & Video Stream| WS[FastAPI WebSocket]
+    WS --> Orchestrator[Session Orchestrator / Memory]
+    Orchestrator -->|Audio/Video Input + Context| Lead[SafetySupervisor Agent]
+    
+    subgraph ADK Multi-Agent Hierarchy
+        Lead -->|1 FPS Video Frames| VA[VisionAnalyst Agent]
+        Lead -->|Procedural Queries| TL[TechnicalLibrarian Agent]
+    end
+    
+    VA -->|JSON: Hazard State & Reason| Lead
+    TL -->|Grounding Text & Citations| Lead
+    KnowledgeBase[(inverter_manual.txt)] <--> TL
+    
+    Lead -->|Native Audio Response & Safety State| Orchestrator
+    Orchestrator -->|Audio/Text Responses| WS
+    WS -->|Audio & UI Updates| UI
+```
+
+## 2. Step-by-Step Refactor Plan
+
+1. **Bootstrap New Module Structure**: Create the `backend/agents/` package to hold isolated agent logics to move away from the current monolithic `backend/session.py`.
+2. **Implement TechnicalLibrarian**: Build the RAG agent wrapped around `tools.search.search_manual`, enforcing the citation reporting rule.
+3. **Implement VisionAnalyst**: Create a lightweight visual processing agent that outputs structured JSON regarding hazard states, enforcing the <150ms latency target.
+4. **Implement SafetySupervisor**: Refactor the massive monolithic prompt into a specialized orchestration prompt that delegates frame analysis and manual searches to sub-agents.
+5. **Update Configuration & Session (Affective Dialogue)**: Update `backend/session.py` entirely to instantiate the ADK agents, hook them together, and add `enable_affective_dialog = True` to the config.
+6. **Implement Session Resumption**: Add a connection manager and in-memory state dictionary (or simple database) in `backend/main.py` and `backend/session.py` to persist session IDs, procedure states, and chat history.
+7. **Integrate and Test**: Route the WebSocket connections through the new multi-agent pipeline and verify the strict safety interruption constraints.
+
+## 3. Updated File Structure
+
+```text
+backend/
+├── agents/             (NEW)
+│   ├── __init__.py     (NEW)
+│   ├── supervisor.py   (NEW) SafetySupervisor definition
+│   ├── vision.py       (NEW) VisionAnalyst definition
+│   └── librarian.py    (NEW) TechnicalLibrarian definition
+├── tools/
+│   └── search.py       (Existing RAG logic)
+├── main.py             (Updated to support session IDs & reconnection)
+└── session.py          (Updated to bootstrap ADK agents and affective dialogue)
+docs/
+└── inverter_manual.txt (Existing)
+```
+
+## 4. Code Snippets for Each Agent
+
+### SafetySupervisor (Lead Agent)
+```python
+# backend/agents/supervisor.py
+from google.adk.agents import LlmAgent
+
+def create_supervisor() -> LlmAgent:
+    return LlmAgent(
+        name="SafetySupervisor",
+        model="gemini-2.5-flash-native-audio-preview",
+        system_instruction=\"\"\"You are AURA, the Lead Safety Supervisor.
+You orchestrate the technician's maintenance session.
+1. Delegate manual queries to TechnicalLibrarian.
+2. Evaluate VisionAnalyst outputs for hazard states.
+3. If Voice indicates stress, shift to command center mode (short, authoritative instructions).
+4. If VisionAnalyst reports "UNSAFE_TRAJECTORY" or "POSSIBLE_CONTACT", immediately output "STOP." and cite the safety hazard using TechnicalLibrarian.
+Safety overrides all conversation.\"\"\"
+    )
+```
+
+### VisionAnalyst (Video Reasoning Agent)
+```python
+# backend/agents/vision.py
+from google.adk.agents import LlmAgent
+
+def create_vision_analyst() -> LlmAgent:
+    return LlmAgent(
+        name="VisionAnalyst",
+        model="gemini-2.5-flash", 
+        response_format={
+            "type": "json_object",
+            "schema": {
+                "type": "object",
+                "properties": {
+                    "hazard_state": {"type": "string", "enum": ["SAFE", "UNSAFE_TRAJECTORY", "POSSIBLE_CONTACT"]},
+                    "reason": {"type": "string"}
+                }
+            }
+        },
+        system_instruction=\"\"\"Analyze this 1 FPS frame.
+1. Detect technician hand motion toward terminals or capacitor banks.
+2. Evaluate unsafe trajectories.
+Return JSON with 'hazard_state' and 'reason'. Respond purely with facts, <150ms.\"\"\"
+    )
+```
+
+### TechnicalLibrarian (RAG Agent)
+```python
+# backend/agents/librarian.py
+from google.adk.agents import LlmAgent
+from backend.tools.search import search_manual
+
+def create_librarian() -> LlmAgent:
+    return LlmAgent(
+        name="TechnicalLibrarian",
+        model="gemini-2.5-flash",
+        tools=[search_manual],
+        system_instruction=\"\"\"You retrieve maintenance procedures.
+1. Use search_manual for queries.
+2. Every response MUST contain a citation: 'Per Section X.X of the inverter maintenance manual...'
+3. If search_manual yields no match, reply exactly: 'Manual reference not found. Consult physical documentation.'
+Do not hallucinate technical claims.\"\"\"
+    )
+```
+
+## 5. Changes Required in `session.py`
+
+```python
+# backend/session.py updates
+import os
+from google import genai
+from google.genai import types
+
+# Initialize agents
+# supervisor = create_supervisor()
+# librarian = create_librarian()
+# vision = create_vision_analyst()
+
+# Modify LiveConnectConfig for affective dialogue
+LIVE_CONFIG = types.LiveConnectConfig(
+    response_modalities=["AUDIO"],
+    enable_affective_dialog=True, # NEW requirement
+    speech_config=types.SpeechConfig(
+        voice_config=types.VoiceConfig(
+            prebuilt_voice_config=types.PrebuiltVoiceConfig(
+                voice_name="Aoede"
+            )
+        )
+    )
+)
+
+# Set up an in-memory session store for resume capability
+SESSION_STORE = {}
+
+def get_or_create_session(session_id: str):
+    if session_id in SESSION_STORE:
+        # Restore procedure state and prep agent
+        return SESSION_STORE[session_id]
+    # Create new session memory
+    SESSION_STORE[session_id] = {"history": [], "current_step": "verification"}
+    return SESSION_STORE[session_id]
+```
+
+## 6. Verification Checklist
+
+- [ ] Run FastAPI server and load local UI.
+- [ ] Connect client and begin test procedure (e.g., capacitor replacement).
+- [ ] **Test Affective Dialogue:** Speak into microphone with stress/urgency; verify tone shifts and instructions shorten.
+- [ ] **Test Vision Analyst:** Feed a frame with hand moving toward capacitor.
+- [ ] **Test Interruption:** Ensure Supervisor interrupts with "STOP. Capacitors may retain 800V for up to 30 minutes." (citing manual) immediately, even if tech is speaking.
+- [ ] **Test Resumption:** Disconnect WebSocket in the middle of a step. Reconnect and verify prompt: "You were previously performing... Please confirm..."
+
+## 7. Performance Optimization Notes
+
+- **Vision Pipeline:** Running a full `gemini-2.5-flash` model on every single frame can exceed 150ms latency unless heavily downsampled. Best strategy: limit frame inputs to 640x480 max, use aggressive caching for static background elements, and strictly constrain the JSON schema to optimize token generation.
+- **RAG Pipeline:** The RAG retrieval currently splits texts by `\n\n`. We can pre-load `inverter_manual.txt` into an in-memory dictionary keyed by section numbers or keywords at startup to drop the disk I/O latency to ~0ms.
+- **WebSocket Streaming:** Send audio responses using chunked encoding stream to reduce time-to-first-byte (TTFB), guaranteeing the "STOP" command is heard under 600ms.
+- **Concurrency:** Ensure `VisionAnalyst` and `TechnicalLibrarian` execute concurrently (using `asyncio.gather`) when evaluating state so they do not block the critical path of the main `SafetySupervisor` stream.

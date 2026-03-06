@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>AURA Safety Agent</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #080a0c; color: #cdd3db; font-family: monospace; height: 100vh; }
+    .layout { display: grid; grid-template-columns: 1fr 1fr; height: 100vh; }
+    .panel { padding: 20px; border-right: 1px solid #1a2530; display: flex; flex-direction: column; gap: 12px; }
+    .panel-title { color: #f5a623; font-size: 11px; letter-spacing: 4px; }
+    video { width: 100%; border: 2px solid #1a2530; max-height: 400px; object-fit: cover; }
+    video.safe { border-color: #69f0ae; }
+    video.danger { border-color: #ff5252; animation: flash 0.5s infinite; }
+    @keyframes flash { 0%,100%{ border-color:#ff5252; } 50%{ border-color:#ff000066; } }
+    .state-badge { display: inline-block; padding: 6px 14px; font-size: 11px; letter-spacing: 3px; }
+    .state-badge.neutral { background: rgba(105,240,174,0.1); color: #69f0ae; border: 1px solid #69f0ae44; }
+    .state-badge.safety { background: rgba(255,82,82,0.1); color: #ff5252; border: 1px solid #ff525244; }
+    .status { padding: 12px; background: #0f1318; border-left: 3px solid #69f0ae; font-size: 13px; min-height: 60px; }
+    .status.danger { border-left-color: #ff5252; color: #ff5252; }
+    .log { flex: 1; overflow-y: auto; background: #0a0c0e; padding: 12px; font-size: 12px; line-height: 2; min-height: 200px; }
+    .log .aura { color: #4fc3f7; }
+    .log .system { color: #566370; }
+    .log .alert { color: #ff5252; font-weight: bold; }
+    .controls { display: flex; gap: 10px; }
+    button { padding: 12px 28px; font-family: monospace; font-weight: bold; cursor: pointer; border: none; font-size: 13px; }
+    button.start { background: #f5a623; color: #000; }
+    button.stop { background: #ff5252; color: #fff; }
+    button:disabled { background: #2a3040; color: #566370; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+<div class="layout">
+  <div class="panel">
+    <div class="panel-title">TECHNICIAN VIEW — LIVE CAMERA</div>
+    <div class="state-badge neutral" id="stateBadge">AURA: NEUTRAL</div>
+    <video id="cameraFeed" autoplay muted playsinline></video>
+    <div class="status" id="statusBox">Click START AURA to begin</div>
+    <div class="controls">
+      <button class="start" id="startBtn" onclick="startSession()">▶ START AURA</button>
+      <button class="stop" id="stopBtn" disabled onclick="stopSession()">■ STOP</button>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="panel-title">AURA THOUGHT VISUALIZER</div>
+    <div class="log" id="logPanel">
+      <div class="system">// Waiting for session...</div>
+    </div>
+  </div>
+</div>
+
+<script>
+let ws, stream, micCtx, playbackCtx, processor, source, videoInterval;
+let nextPlayTime = 0;
+
+function log(text, type='system') {
+  const div = document.createElement('div');
+  div.className = type;
+  div.textContent = (type === 'aura' ? 'AURA: ' : '// ') + text;
+  document.getElementById('logPanel').appendChild(div);
+  document.getElementById('logPanel').scrollTop = 9999;
+}
+
+function setSafetyState(state) {
+  const badge = document.getElementById('stateBadge');
+  const video = document.getElementById('cameraFeed');
+  const status = document.getElementById('statusBox');
+  const isSafety = state === 'SAFETY';
+  badge.className = 'state-badge ' + (isSafety ? 'safety' : 'neutral');
+  badge.textContent = 'AURA: ' + state;
+  video.className = isSafety ? 'danger' : 'safe';
+  status.className = 'status ' + (isSafety ? 'danger' : '');
+}
+
+async function startSession() {
+  document.getElementById('startBtn').disabled = true;
+  document.getElementById('stopBtn').disabled = false;
+
+  stream = await navigator.mediaDevices.getUserMedia({
+    video: true,
+    audio: {
+      channelCount: 1,
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true
+    }
+  });
+  document.getElementById('cameraFeed').srcObject = stream;
+
+  let sessionId = localStorage.getItem('aura_session_id');
+  if (!sessionId) {
+    sessionId = 'session_' + Math.random().toString(36).substr(2, 9);
+    localStorage.setItem('aura_session_id', sessionId);
+  }
+  ws = new WebSocket(`ws://${location.host}/ws/aura/${sessionId}`);
+  ws.onopen = () => log(`Connected to AURA (Session: ${sessionId})`);
+  ws.onmessage = (e) => handleMessage(JSON.parse(e.data));
+  ws.onerror = () => log('Connection error', 'alert');
+
+  micCtx = new AudioContext({ sampleRate: 16000 });
+  playbackCtx = new AudioContext({ sampleRate: 24000 });
+
+  source = micCtx.createMediaStreamSource(stream);
+  processor = micCtx.createScriptProcessor(4096, 1, 1);
+
+  processor.onaudioprocess = (e) => {
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    const f32 = e.inputBuffer.getChannelData(0);
+    const i16 = new Int16Array(f32.length);
+    for (let i = 0; i < f32.length; i++)
+      i16[i] = Math.max(-32768, Math.min(32767, f32[i] * 32768));
+    const b64 = btoa(String.fromCharCode(...new Uint8Array(i16.buffer)));
+    ws.send(JSON.stringify({ type: 'audio', data: b64 }));
+  };
+
+  source.connect(processor);
+  processor.connect(micCtx.destination);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 768; canvas.height = 768;
+  const ctx2d = canvas.getContext('2d');
+  videoInterval = setInterval(() => {
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    ctx2d.drawImage(document.getElementById('cameraFeed'), 0, 0, 768, 768);
+    canvas.toBlob(blob => {
+      const reader = new FileReader();
+      reader.onload = () => ws.send(JSON.stringify({ type: 'video', data: reader.result.split(',')[1] }));
+      reader.readAsDataURL(blob);
+    }, 'image/jpeg', 0.85);
+  }, 1000);
+
+  log('Session started — AURA is observing');
+}
+
+function handleMessage(msg) {
+  if (msg.type === 'text') {
+    log(msg.data, 'aura');
+    document.getElementById('statusBox').textContent = msg.data;
+  } else if (msg.type === 'audio') {
+    playAudioChunk(msg.data);
+  } else if (msg.type === 'safety_state') {
+    setSafetyState(msg.state);
+    if (msg.state === 'SAFETY') log('SAFETY ALERT TRIGGERED', 'alert');
+  } else if (msg.type === 'status') {
+    log(msg.data);
+  }
+}
+
+function playAudioChunk(b64) {
+  const bytes = atob(b64);
+  const buf = new ArrayBuffer(bytes.length);
+  const view = new Uint8Array(buf);
+  for (let i = 0; i < bytes.length; i++) view[i] = bytes.charCodeAt(i);
+  const i16 = new Int16Array(buf);
+  const f32 = new Float32Array(i16.length);
+  for (let i = 0; i < i16.length; i++) f32[i] = i16[i] / 32768;
+  const audioBuf = playbackCtx.createBuffer(1, f32.length, 24000);
+  audioBuf.copyToChannel(f32, 0);
+  const src = playbackCtx.createBufferSource();
+  src.buffer = audioBuf;
+  src.connect(playbackCtx.destination);
+  const currentTime = playbackCtx.currentTime;
+  if (nextPlayTime < currentTime) nextPlayTime = currentTime;
+  src.start(nextPlayTime);
+  nextPlayTime += audioBuf.duration;
+}
+
+function stopSession() {
+  clearInterval(videoInterval);
+  if (ws) ws.close();
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  if (processor) processor.disconnect();
+  if (source) source.disconnect();
+  if (micCtx) micCtx.close();
+  if (playbackCtx) playbackCtx.close();
+  setSafetyState('NEUTRAL');
+  document.getElementById('startBtn').disabled = false;
+  document.getElementById('stopBtn').disabled = true;
+  nextPlayTime = 0;
+  log('Session ended');
+}
+</script>
+</body>
+</html>
