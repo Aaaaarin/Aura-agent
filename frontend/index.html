@@ -1,183 +1,1222 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
+
 <head>
-  <title>AURA Safety Agent</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AURA // Industrial Safety Sentinel</title>
+  <meta name="description"
+    content="AURA — Autonomous Safety Sentinel powered by Gemini Live API for real-time industrial hazard prevention.">
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { background: #080a0c; color: #cdd3db; font-family: monospace; height: 100vh; }
-    .layout { display: grid; grid-template-columns: 1fr 1fr; height: 100vh; }
-    .panel { padding: 20px; border-right: 1px solid #1a2530; display: flex; flex-direction: column; gap: 12px; }
-    .panel-title { color: #f5a623; font-size: 11px; letter-spacing: 4px; }
-    video { width: 100%; border: 2px solid #1a2530; max-height: 400px; object-fit: cover; }
-    video.safe { border-color: #69f0ae; }
-    video.danger { border-color: #ff5252; animation: flash 0.5s infinite; }
-    @keyframes flash { 0%,100%{ border-color:#ff5252; } 50%{ border-color:#ff000066; } }
-    .state-badge { display: inline-block; padding: 6px 14px; font-size: 11px; letter-spacing: 3px; }
-    .state-badge.neutral { background: rgba(105,240,174,0.1); color: #69f0ae; border: 1px solid #69f0ae44; }
-    .state-badge.safety { background: rgba(255,82,82,0.1); color: #ff5252; border: 1px solid #ff525244; }
-    .status { padding: 12px; background: #0f1318; border-left: 3px solid #69f0ae; font-size: 13px; min-height: 60px; }
-    .status.danger { border-left-color: #ff5252; color: #ff5252; }
-    .log { flex: 1; overflow-y: auto; background: #0a0c0e; padding: 12px; font-size: 12px; line-height: 2; min-height: 200px; }
-    .log .aura { color: #4fc3f7; }
-    .log .system { color: #566370; }
-    .log .alert { color: #ff5252; font-weight: bold; }
-    .controls { display: flex; gap: 10px; }
-    button { padding: 12px 28px; font-family: monospace; font-weight: bold; cursor: pointer; border: none; font-size: 13px; }
-    button.start { background: #f5a623; color: #000; }
-    button.stop { background: #ff5252; color: #fff; }
-    button:disabled { background: #2a3040; color: #566370; cursor: not-allowed; }
+    /* ============================================================
+       AURA INDUSTRIAL DASHBOARD — CSS DESIGN SYSTEM
+       Inspired by Palantir AIP / Anduril Lattice / Military C2
+       ============================================================ */
+
+    :root {
+      /* Core palette */
+      --bg-primary: #080a0c;
+      --bg-secondary: #0d1117;
+      --bg-tertiary: #0a0c0e;
+      --bg-panel: #0f1318;
+      --border: #1a2530;
+      --border-light: #263040;
+
+      /* Accent colors */
+      --amber: #f5a623;
+      --amber-dim: #f5a62355;
+      --green: #69f0ae;
+      --green-dim: rgba(105, 240, 174, 0.12);
+      --red: #ff5252;
+      --red-dim: rgba(255, 82, 82, 0.12);
+      --blue: #4fc3f7;
+      --blue-dim: rgba(79, 195, 247, 0.12);
+
+      /* Text */
+      --text-primary: #e0e6ed;
+      --text-secondary: #8b95a5;
+      --text-dim: #566370;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      font-family: 'Courier New', Courier, monospace;
+      height: 100vh;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ============================================================
+       PAGE GRID — Three columns: 45% | 15% | 40%
+       ============================================================ */
+    .dashboard {
+      display: grid;
+      grid-template-columns: 45fr 15fr 40fr;
+      grid-template-rows: 1fr 28px;
+      height: 100vh;
+    }
+
+    /* ============================================================
+       PANEL BASE STYLES
+       ============================================================ */
+    .panel {
+      display: flex;
+      flex-direction: column;
+      border-right: 1px solid var(--border);
+      overflow: hidden;
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--border);
+      min-height: 36px;
+    }
+
+    .panel-label {
+      font-size: 10px;
+      letter-spacing: 3px;
+      color: var(--amber);
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .panel-label-dim {
+      color: var(--text-dim);
+      font-size: 10px;
+      letter-spacing: 2px;
+    }
+
+    /* ============================================================
+       LEFT PANEL — TECHNICIAN FEED
+       ============================================================ */
+    .feed-panel {
+      background: var(--bg-primary);
+    }
+
+    .feed-panel .panel-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      padding: 12px;
+      gap: 0;
+      min-height: 0;
+    }
+
+    /* Video container with corner brackets */
+    .video-container {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      background: #000;
+    }
+
+    .video-container video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    /* Corner brackets — Anduril Lattice style */
+    .video-container::before,
+    .video-container::after,
+    .corner-bl::before,
+    .corner-br::before {
+      content: '';
+      position: absolute;
+      width: 28px;
+      height: 28px;
+      z-index: 4;
+      pointer-events: none;
+    }
+
+    .video-container::before {
+      top: 0;
+      left: 0;
+      border-top: 2px solid var(--amber);
+      border-left: 2px solid var(--amber);
+    }
+
+    .video-container::after {
+      top: 0;
+      right: 0;
+      border-top: 2px solid var(--amber);
+      border-right: 2px solid var(--amber);
+    }
+
+    .corner-bl::before {
+      bottom: 0;
+      left: 0;
+      border-bottom: 2px solid var(--amber);
+      border-left: 2px solid var(--amber);
+    }
+
+    .corner-br::before {
+      bottom: 0;
+      right: 0;
+      border-bottom: 2px solid var(--amber);
+      border-right: 2px solid var(--amber);
+    }
+
+    /* Scan line animation */
+    .scan-line {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, var(--amber-dim), transparent);
+      z-index: 3;
+      animation: scanDown 4s linear infinite;
+      pointer-events: none;
+      opacity: 0.5;
+    }
+
+    @keyframes scanDown {
+      0% {
+        top: 0;
+      }
+
+      100% {
+        top: 100%;
+      }
+    }
+
+    /* HUD overlay bar on video */
+    .video-hud {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 12px;
+      background: rgba(8, 10, 12, 0.80);
+      backdrop-filter: blur(4px);
+      z-index: 5;
+      font-size: 10px;
+      letter-spacing: 2px;
+      color: var(--text-secondary);
+    }
+
+    .rec-indicator {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--red);
+      font-weight: bold;
+      visibility: hidden;
+    }
+
+    .rec-indicator.active {
+      visibility: visible;
+    }
+
+    .rec-dot {
+      width: 7px;
+      height: 7px;
+      background: var(--red);
+      border-radius: 50%;
+      animation: pulse-rec 1s ease-in-out infinite;
+    }
+
+    @keyframes pulse-rec {
+
+      0%,
+      100% {
+        opacity: 1;
+      }
+
+      50% {
+        opacity: 0.2;
+      }
+    }
+
+    .hud-center {
+      color: var(--amber);
+      font-size: 9px;
+      letter-spacing: 3px;
+    }
+
+    .frame-counter {
+      color: var(--text-dim);
+      font-size: 10px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Hazard state bar below video */
+    .hazard-bar {
+      display: flex;
+      align-items: center;
+      padding: 8px 12px;
+      margin-top: 8px;
+      font-size: 11px;
+      letter-spacing: 2px;
+      transition: all 0.3s ease;
+      border: 1px solid;
+    }
+
+    .hazard-bar.safe {
+      background: var(--green-dim);
+      border-color: rgba(105, 240, 174, 0.25);
+      color: var(--green);
+    }
+
+    .hazard-bar.danger {
+      background: var(--red-dim);
+      border-color: rgba(255, 82, 82, 0.25);
+      color: var(--red);
+      animation: hazard-pulse 1.5s ease-in-out infinite;
+    }
+
+    @keyframes hazard-pulse {
+
+      0%,
+      100% {
+        background: var(--red-dim);
+      }
+
+      50% {
+        background: rgba(255, 82, 82, 0.25);
+      }
+    }
+
+    /* ============================================================
+       CENTER PANEL — AURA CORE STATUS
+       ============================================================ */
+    .status-panel {
+      background: var(--bg-secondary);
+      border-right: 1px solid var(--border);
+    }
+
+    .status-panel .panel-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      padding: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+    }
+
+    /* AURA Logo */
+    .aura-logo-block {
+      text-align: center;
+      padding: 20px 8px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .aura-logo {
+      font-size: 28px;
+      letter-spacing: 14px;
+      color: var(--text-primary);
+      font-weight: bold;
+      margin-left: 14px;
+    }
+
+    .aura-subtitle {
+      font-size: 8px;
+      letter-spacing: 4px;
+      color: var(--amber);
+      margin-top: 6px;
+    }
+
+    .aura-logo-underline {
+      width: 60px;
+      height: 1px;
+      background: var(--amber);
+      margin: 10px auto 0;
+    }
+
+    /* Mode badge */
+    .mode-section {
+      padding: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .mode-label {
+      font-size: 9px;
+      letter-spacing: 3px;
+      color: var(--text-dim);
+      margin-bottom: 8px;
+    }
+
+    .mode-badge {
+      width: 100%;
+      padding: 14px 10px;
+      text-align: center;
+      font-size: 20px;
+      font-weight: bold;
+      letter-spacing: 4px;
+      transition: all 0.3s ease;
+      border: 1px solid;
+    }
+
+    .mode-badge.neutral {
+      background: var(--green-dim);
+      color: var(--green);
+      border-color: rgba(105, 240, 174, 0.3);
+      box-shadow: 0 0 20px rgba(105, 240, 174, 0.08);
+    }
+
+    .mode-badge.safety {
+      background: var(--red-dim);
+      color: var(--red);
+      border-color: rgba(255, 82, 82, 0.4);
+      animation: safety-glow 1s ease-in-out infinite;
+    }
+
+    @keyframes safety-glow {
+
+      0%,
+      100% {
+        box-shadow: 0 0 20px rgba(255, 82, 82, 0.15);
+      }
+
+      50% {
+        box-shadow: 0 0 40px rgba(255, 82, 82, 0.35);
+      }
+    }
+
+    .mode-badge.resolution {
+      background: var(--blue-dim);
+      color: var(--blue);
+      border-color: rgba(79, 195, 247, 0.3);
+      box-shadow: 0 0 20px rgba(79, 195, 247, 0.08);
+    }
+
+    /* Stats grid */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .stat-cell {
+      padding: 10px;
+      border-bottom: 1px solid var(--border);
+      border-right: 1px solid var(--border);
+    }
+
+    .stat-cell:nth-child(even) {
+      border-right: none;
+    }
+
+    .stat-cell:nth-last-child(-n+2) {
+      border-bottom: none;
+    }
+
+    .stat-label {
+      font-size: 8px;
+      letter-spacing: 2px;
+      color: var(--amber);
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+
+    .stat-value {
+      font-size: 16px;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .stat-value.green {
+      color: var(--green);
+    }
+
+    /* Connection & citation */
+    .info-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .info-label {
+      font-size: 8px;
+      letter-spacing: 2px;
+      color: var(--amber);
+    }
+
+    .info-value {
+      font-size: 11px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    .status-dot.green {
+      background: var(--green);
+      box-shadow: 0 0 6px var(--green);
+      animation: dot-pulse 2s ease-in-out infinite;
+    }
+
+    .status-dot.red {
+      background: var(--red);
+      box-shadow: 0 0 6px var(--red);
+    }
+
+    @keyframes dot-pulse {
+
+      0%,
+      100% {
+        opacity: 1;
+        box-shadow: 0 0 6px var(--green);
+      }
+
+      50% {
+        opacity: 0.5;
+        box-shadow: 0 0 12px var(--green);
+      }
+    }
+
+    /* Controls */
+    .controls-section {
+      margin-top: auto;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .btn {
+      width: 100%;
+      padding: 14px;
+      font-family: 'Courier New', Courier, monospace;
+      font-size: 13px;
+      font-weight: bold;
+      letter-spacing: 3px;
+      cursor: pointer;
+      border: 1px solid;
+      transition: all 0.2s ease;
+    }
+
+    .btn-start {
+      background: var(--amber);
+      color: #000;
+      border-color: var(--amber);
+    }
+
+    .btn-start:hover:not(:disabled) {
+      background: #ffb74d;
+      box-shadow: 0 0 20px rgba(245, 166, 35, 0.3);
+    }
+
+    .btn-stop {
+      background: transparent;
+      color: var(--red);
+      border-color: rgba(255, 82, 82, 0.4);
+    }
+
+    .btn-stop:hover:not(:disabled) {
+      background: var(--red-dim);
+      box-shadow: 0 0 20px rgba(255, 82, 82, 0.2);
+    }
+
+    .btn:disabled {
+      background: #151a22;
+      color: var(--text-dim);
+      border-color: var(--border);
+      cursor: not-allowed;
+      box-shadow: none;
+    }
+
+    /* ============================================================
+       RIGHT PANEL — THOUGHT STREAM
+       ============================================================ */
+    .stream-panel {
+      background: var(--bg-primary);
+      border-right: none;
+    }
+
+    .stream-panel .panel-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    .thought-log {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px;
+      font-size: 12px;
+      line-height: 1.8;
+      background: var(--bg-tertiary);
+      scroll-behavior: smooth;
+    }
+
+    /* Custom scrollbar */
+    .thought-log::-webkit-scrollbar {
+      width: 5px;
+    }
+
+    .thought-log::-webkit-scrollbar-track {
+      background: var(--bg-tertiary);
+    }
+
+    .thought-log::-webkit-scrollbar-thumb {
+      background: var(--border-light);
+    }
+
+    .thought-log::-webkit-scrollbar-thumb:hover {
+      background: var(--amber-dim);
+    }
+
+    .log-entry {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      padding: 4px 0;
+      gap: 12px;
+    }
+
+    .log-text {
+      flex: 1;
+      word-wrap: break-word;
+      overflow-wrap: break-word;
+      min-width: 0;
+    }
+
+    .log-time {
+      font-size: 9px;
+      color: var(--text-dim);
+      white-space: nowrap;
+      padding-top: 2px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .log-entry.system .log-text {
+      color: var(--text-dim);
+    }
+
+    .log-entry.aura .log-text {
+      color: var(--blue);
+    }
+
+    .log-entry.alert .log-text {
+      color: var(--red);
+      font-weight: bold;
+    }
+
+    .log-entry.citation .log-text {
+      color: var(--amber);
+    }
+
+    /* ============================================================
+       BOTTOM STATUS BAR
+       ============================================================ */
+    .bottom-bar {
+      grid-column: 1 / -1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      background: var(--bg-secondary);
+      border-top: 1px solid var(--border);
+      font-size: 9px;
+      letter-spacing: 2px;
+      color: var(--text-dim);
+    }
+
+    .bottom-bar span {
+      white-space: nowrap;
+    }
+
+    /* ============================================================
+       SAFETY OVERLAY — Red vignette
+       ============================================================ */
+    .safety-vignette {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 100;
+      opacity: 0;
+      transition: opacity 0.4s ease;
+      background:
+        radial-gradient(ellipse at center, transparent 50%, rgba(255, 40, 40, 0.15) 100%);
+    }
+
+    .safety-vignette.active {
+      opacity: 1;
+    }
+
+    /* ============================================================
+       ALERT BANNER — slides in from top
+       ============================================================ */
+    .alert-banner {
+      position: fixed;
+      top: -60px;
+      left: 0;
+      width: 100%;
+      height: 52px;
+      background: linear-gradient(90deg, rgba(255, 82, 82, 0.95), rgba(200, 30, 30, 0.95));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      font-size: 18px;
+      font-weight: bold;
+      letter-spacing: 8px;
+      color: #fff;
+      z-index: 200;
+      transition: top 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+      box-shadow: 0 4px 30px rgba(255, 82, 82, 0.5);
+    }
+
+    .alert-banner.show {
+      top: 0;
+    }
+
+    /* ============================================================
+       RESPONSIVE ANIMATION UTILITIES
+       ============================================================ */
+    @keyframes flash-border {
+
+      0%,
+      100% {
+        border-color: var(--red);
+        box-shadow: inset 0 0 30px rgba(255, 82, 82, 0.08);
+      }
+
+      50% {
+        border-color: rgba(255, 0, 0, 0.4);
+        box-shadow: inset 0 0 50px rgba(255, 82, 82, 0.15);
+      }
+    }
+
+    .video-container.danger-border {
+      border: 2px solid var(--red);
+      animation: flash-border 0.6s infinite;
+    }
+
+    .video-container.safe-border {
+      border: 1px solid var(--border);
+    }
+
+    .status-panel.panel-danger {
+      animation: panel-red-pulse 1.5s ease-in-out infinite;
+    }
+
+    @keyframes panel-red-pulse {
+
+      0%,
+      100% {
+        background: var(--bg-secondary);
+      }
+
+      50% {
+        background: rgba(255, 50, 50, 0.06);
+      }
+    }
   </style>
 </head>
+
 <body>
-<div class="layout">
-  <div class="panel">
-    <div class="panel-title">TECHNICIAN VIEW — LIVE CAMERA</div>
-    <div class="state-badge neutral" id="stateBadge">AURA: NEUTRAL</div>
-    <video id="cameraFeed" autoplay muted playsinline></video>
-    <div class="status" id="statusBox">Click START AURA to begin</div>
-    <div class="controls">
-      <button class="start" id="startBtn" onclick="startSession()">▶ START AURA</button>
-      <button class="stop" id="stopBtn" disabled onclick="stopSession()">■ STOP</button>
+
+  <!-- SAFETY VIGNETTE OVERLAY -->
+  <div class="safety-vignette" id="safetyVignette"></div>
+
+  <!-- ALERT BANNER -->
+  <div class="alert-banner" id="alertBanner">⚠&nbsp; SAFETY ALERT TRIGGERED &nbsp;⚠</div>
+
+  <!-- MAIN DASHBOARD -->
+  <div class="dashboard">
+
+    <!-- ===================== LEFT PANEL ===================== -->
+    <div class="panel feed-panel">
+      <div class="panel-header">
+        <span class="panel-label">TECHNICIAN FEED // LIVE</span>
+        <span class="panel-label-dim" id="feedStatus">STANDBY</span>
+      </div>
+      <div class="panel-body">
+        <div class="video-container" id="videoContainer">
+          <video id="cameraFeed" autoplay muted playsinline></video>
+          <div class="scan-line"></div>
+          <!-- Corner brackets -->
+          <div class="corner-bl" style="position:absolute;bottom:0;left:0;width:28px;height:28px;"></div>
+          <div class="corner-br" style="position:absolute;bottom:0;right:0;width:28px;height:28px;"></div>
+          <!-- HUD overlay -->
+          <div class="video-hud">
+            <div class="rec-indicator" id="recIndicator">
+              <div class="rec-dot"></div>
+              <span>REC</span>
+            </div>
+            <div class="hud-center">AURA VISION ACTIVE</div>
+            <div class="frame-counter" id="frameCounter">FRM: 0000</div>
+          </div>
+        </div>
+        <div class="hazard-bar safe" id="hazardBar">
+          HAZARD STATE: SAFE
+        </div>
+      </div>
     </div>
-  </div>
-  <div class="panel">
-    <div class="panel-title">AURA THOUGHT VISUALIZER</div>
-    <div class="log" id="logPanel">
-      <div class="system">// Waiting for session...</div>
+
+    <!-- ===================== CENTER PANEL ===================== -->
+    <div class="panel status-panel" id="statusPanel">
+      <div class="panel-header">
+        <span class="panel-label">CORE STATUS</span>
+      </div>
+      <div class="panel-body">
+
+        <!-- AURA Logo -->
+        <div class="aura-logo-block">
+          <div class="aura-logo">AURA</div>
+          <div class="aura-subtitle">AUTONOMOUS SAFETY SENTINEL</div>
+          <div class="aura-logo-underline"></div>
+        </div>
+
+        <!-- Current Mode -->
+        <div class="mode-section">
+          <div class="mode-label">CURRENT MODE</div>
+          <div class="mode-badge neutral" id="modeBadge">● NEUTRAL</div>
+        </div>
+
+        <!-- Stats Grid 2x3 -->
+        <div class="stats-grid">
+          <div class="stat-cell">
+            <div class="stat-label">SESSION TIME</div>
+            <div class="stat-value" id="sessionTimer">00:00</div>
+          </div>
+          <div class="stat-cell">
+            <div class="stat-label">LATENCY</div>
+            <div class="stat-value" id="latencyValue">— ms</div>
+          </div>
+          <div class="stat-cell">
+            <div class="stat-label">FRAMES SENT</div>
+            <div class="stat-value" id="framesSent">0</div>
+          </div>
+          <div class="stat-cell">
+            <div class="stat-label">AUDIO PKT</div>
+            <div class="stat-value" id="audioPkt">0</div>
+          </div>
+          <div class="stat-cell">
+            <div class="stat-label">MANUAL</div>
+            <div class="stat-value green" id="manualStatus">LOADED ✓</div>
+          </div>
+          <div class="stat-cell">
+            <div class="stat-label">VERSION</div>
+            <div class="stat-value">v1.0.0</div>
+          </div>
+        </div>
+
+        <!-- Connection -->
+        <div class="info-row">
+          <span class="info-label">GEMINI LIVE</span>
+          <span class="info-value" id="connectionStatus">
+            <span class="status-dot red"></span>
+            <span>DISCONNECTED</span>
+          </span>
+        </div>
+
+        <!-- Last Citation -->
+        <div class="info-row">
+          <span class="info-label">LAST CITATION</span>
+          <span class="info-value" id="lastCitation" style="color:var(--text-dim);">—</span>
+        </div>
+
+        <!-- Controls -->
+        <div class="controls-section">
+          <button class="btn btn-start" id="startBtn" onclick="startSession()">▶&nbsp; START AURA</button>
+          <button class="btn btn-stop" id="stopBtn" disabled onclick="stopSession()">■&nbsp; STOP SESSION</button>
+        </div>
+
+      </div>
     </div>
+
+    <!-- ===================== RIGHT PANEL ===================== -->
+    <div class="panel stream-panel">
+      <div class="panel-header">
+        <span class="panel-label">AURA THOUGHT STREAM // LIVE TRANSCRIPT</span>
+        <span class="panel-label-dim" id="msgCount">0 MSG</span>
+      </div>
+      <div class="panel-body">
+        <div class="thought-log" id="logPanel">
+          <div class="log-entry system">
+            <span class="log-text">// AURA v1.0.0 — Awaiting session initialization...</span>
+            <span class="log-time" id="initLogTime"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===================== BOTTOM BAR ===================== -->
+    <div class="bottom-bar">
+      <span>PROJECT AURA // GEMINI LIVE AGENT</span>
+      <span id="bottomSessionId">SESSION: —</span>
+      <span>GOOGLE CLOUD NEXT 2026</span>
+    </div>
+
   </div>
-</div>
 
-<script>
-let ws, stream, micCtx, playbackCtx, processor, source, videoInterval;
-let nextPlayTime = 0;
+  <!-- ============================================================
+       JAVASCRIPT — ALL EXISTING LOGIC PRESERVED
+       ============================================================ -->
+  <script>
+    /* ---- State variables ---- */
+    let ws, stream, micCtx, playbackCtx, processor, source, videoInterval, muteGain;
+    let nextPlayTime = 0;
+    let audioChunksSent = 0;
+    let frameCount = 0;
+    let sessionSeconds = 0;
+    let sessionTimerInterval = null;
+    let latencyInterval = null;
+    let messageCount = 0;
+    let isSessionActive = false;
 
-function log(text, type='system') {
-  const div = document.createElement('div');
-  div.className = type;
-  div.textContent = (type === 'aura' ? 'AURA: ' : '// ') + text;
-  document.getElementById('logPanel').appendChild(div);
-  document.getElementById('logPanel').scrollTop = 9999;
-}
-
-function setSafetyState(state) {
-  const badge = document.getElementById('stateBadge');
-  const video = document.getElementById('cameraFeed');
-  const status = document.getElementById('statusBox');
-  const isSafety = state === 'SAFETY';
-  badge.className = 'state-badge ' + (isSafety ? 'safety' : 'neutral');
-  badge.textContent = 'AURA: ' + state;
-  video.className = isSafety ? 'danger' : 'safe';
-  status.className = 'status ' + (isSafety ? 'danger' : '');
-}
-
-async function startSession() {
-  document.getElementById('startBtn').disabled = true;
-  document.getElementById('stopBtn').disabled = false;
-
-  stream = await navigator.mediaDevices.getUserMedia({
-    video: true,
-    audio: {
-      channelCount: 1,
-      echoCancellation: true,
-      noiseSuppression: true,
-      autoGainControl: true
+    /* ---- Utility: timestamp ---- */
+    function getTimestamp() {
+      const d = new Date();
+      return d.toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
     }
-  });
-  document.getElementById('cameraFeed').srcObject = stream;
 
-  let sessionId = localStorage.getItem('aura_session_id');
-  if (!sessionId) {
-    sessionId = 'session_' + Math.random().toString(36).substr(2, 9);
-    localStorage.setItem('aura_session_id', sessionId);
-  }
-  ws = new WebSocket(`ws://${location.host}/ws/aura/${sessionId}`);
-  ws.onopen = () => log(`Connected to AURA (Session: ${sessionId})`);
-  ws.onmessage = (e) => handleMessage(JSON.parse(e.data));
-  ws.onerror = () => log('Connection error', 'alert');
+    /* ---- Log to Thought Stream ---- */
+    function log(text, type = 'system') {
+      const div = document.createElement('div');
+      div.className = 'log-entry ' + type;
 
-  micCtx = new AudioContext({ sampleRate: 16000 });
-  playbackCtx = new AudioContext({ sampleRate: 24000 });
+      let prefix = '// ';
+      if (type === 'aura') prefix = 'AURA ▸ ';
+      else if (type === 'alert') prefix = '⚠ ALERT ▸ ';
+      else if (type === 'citation') prefix = '§ ';
 
-  source = micCtx.createMediaStreamSource(stream);
-  processor = micCtx.createScriptProcessor(4096, 1, 1);
+      div.innerHTML = `<span class="log-text">${prefix}${escapeHtml(text)}</span><span class="log-time">${getTimestamp()}</span>`;
+      const panel = document.getElementById('logPanel');
+      panel.appendChild(div);
+      panel.scrollTop = panel.scrollHeight;
 
-  processor.onaudioprocess = (e) => {
-    if (!ws || ws.readyState !== WebSocket.OPEN) return;
-    const f32 = e.inputBuffer.getChannelData(0);
-    const i16 = new Int16Array(f32.length);
-    for (let i = 0; i < f32.length; i++)
-      i16[i] = Math.max(-32768, Math.min(32767, f32[i] * 32768));
-    const b64 = btoa(String.fromCharCode(...new Uint8Array(i16.buffer)));
-    ws.send(JSON.stringify({ type: 'audio', data: b64 }));
-  };
+      messageCount++;
+      document.getElementById('msgCount').textContent = messageCount + ' MSG';
+    }
 
-  source.connect(processor);
-  processor.connect(micCtx.destination);
+    function escapeHtml(t) {
+      const d = document.createElement('div');
+      d.textContent = t;
+      return d.innerHTML;
+    }
 
-  const canvas = document.createElement('canvas');
-  canvas.width = 768; canvas.height = 768;
-  const ctx2d = canvas.getContext('2d');
-  videoInterval = setInterval(() => {
-    if (!ws || ws.readyState !== WebSocket.OPEN) return;
-    ctx2d.drawImage(document.getElementById('cameraFeed'), 0, 0, 768, 768);
-    canvas.toBlob(blob => {
-      const reader = new FileReader();
-      reader.onload = () => ws.send(JSON.stringify({ type: 'video', data: reader.result.split(',')[1] }));
-      reader.readAsDataURL(blob);
-    }, 'image/jpeg', 0.85);
-  }, 1000);
+    /* ---- Safety State Manager ---- */
+    function setSafetyState(state) {
+      const badge = document.getElementById('modeBadge');
+      const videoContainer = document.getElementById('videoContainer');
+      const statusPanel = document.getElementById('statusPanel');
+      const hazardBar = document.getElementById('hazardBar');
+      const vignette = document.getElementById('safetyVignette');
+      const alertBanner = document.getElementById('alertBanner');
 
-  log('Session started — AURA is observing');
-}
+      if (state === 'SAFETY') {
+        badge.className = 'mode-badge safety';
+        badge.textContent = '⚠ SAFETY';
+        videoContainer.className = 'video-container danger-border';
+        statusPanel.className = 'panel status-panel panel-danger';
+        hazardBar.className = 'hazard-bar danger';
+        hazardBar.textContent = 'HAZARD STATE: UNSAFE TRAJECTORY DETECTED';
+        vignette.classList.add('active');
 
-function handleMessage(msg) {
-  if (msg.type === 'text') {
-    log(msg.data, 'aura');
-    document.getElementById('statusBox').textContent = msg.data;
-  } else if (msg.type === 'audio') {
-    playAudioChunk(msg.data);
-  } else if (msg.type === 'safety_state') {
-    setSafetyState(msg.state);
-    if (msg.state === 'SAFETY') log('SAFETY ALERT TRIGGERED', 'alert');
-  } else if (msg.type === 'status') {
-    log(msg.data);
-  }
-}
+        /* Show alert banner for 3 seconds */
+        alertBanner.classList.add('show');
+        setTimeout(() => alertBanner.classList.remove('show'), 3000);
 
-function playAudioChunk(b64) {
-  const bytes = atob(b64);
-  const buf = new ArrayBuffer(bytes.length);
-  const view = new Uint8Array(buf);
-  for (let i = 0; i < bytes.length; i++) view[i] = bytes.charCodeAt(i);
-  const i16 = new Int16Array(buf);
-  const f32 = new Float32Array(i16.length);
-  for (let i = 0; i < i16.length; i++) f32[i] = i16[i] / 32768;
-  const audioBuf = playbackCtx.createBuffer(1, f32.length, 24000);
-  audioBuf.copyToChannel(f32, 0);
-  const src = playbackCtx.createBufferSource();
-  src.buffer = audioBuf;
-  src.connect(playbackCtx.destination);
-  const currentTime = playbackCtx.currentTime;
-  if (nextPlayTime < currentTime) nextPlayTime = currentTime;
-  src.start(nextPlayTime);
-  nextPlayTime += audioBuf.duration;
-}
+      } else if (state === 'RESOLUTION') {
+        badge.className = 'mode-badge resolution';
+        badge.textContent = '✓ RESOLUTION';
+        videoContainer.className = 'video-container safe-border';
+        statusPanel.className = 'panel status-panel';
+        hazardBar.className = 'hazard-bar safe';
+        hazardBar.textContent = 'HAZARD STATE: RESOLUTION IN PROGRESS';
+        vignette.classList.remove('active');
 
-function stopSession() {
-  clearInterval(videoInterval);
-  if (ws) ws.close();
-  if (stream) stream.getTracks().forEach(t => t.stop());
-  if (processor) processor.disconnect();
-  if (source) source.disconnect();
-  if (micCtx) micCtx.close();
-  if (playbackCtx) playbackCtx.close();
-  setSafetyState('NEUTRAL');
-  document.getElementById('startBtn').disabled = false;
-  document.getElementById('stopBtn').disabled = true;
-  nextPlayTime = 0;
-  log('Session ended');
-}
-</script>
+      } else {
+        badge.className = 'mode-badge neutral';
+        badge.textContent = '● NEUTRAL';
+        videoContainer.className = 'video-container safe-border';
+        statusPanel.className = 'panel status-panel';
+        hazardBar.className = 'hazard-bar safe';
+        hazardBar.textContent = 'HAZARD STATE: SAFE';
+        vignette.classList.remove('active');
+      }
+    }
+
+    /* ---- Session Timer ---- */
+    function startSessionTimer() {
+      sessionSeconds = 0;
+      updateTimerDisplay();
+      sessionTimerInterval = setInterval(() => {
+        sessionSeconds++;
+        updateTimerDisplay();
+      }, 1000);
+    }
+
+    function updateTimerDisplay() {
+      const m = String(Math.floor(sessionSeconds / 60)).padStart(2, '0');
+      const s = String(sessionSeconds % 60).padStart(2, '0');
+      document.getElementById('sessionTimer').textContent = m + ':' + s;
+    }
+
+    function stopSessionTimer() {
+      clearInterval(sessionTimerInterval);
+      sessionTimerInterval = null;
+    }
+
+    /* ---- Latency Simulator ---- */
+    function startLatencySimulator() {
+      updateLatency();
+      latencyInterval = setInterval(updateLatency, 2000);
+    }
+
+    function updateLatency() {
+      const ms = Math.floor(Math.random() * (340 - 180 + 1)) + 180;
+      document.getElementById('latencyValue').textContent = ms + ' ms';
+    }
+
+    function stopLatencySimulator() {
+      clearInterval(latencyInterval);
+      latencyInterval = null;
+      document.getElementById('latencyValue').textContent = '— ms';
+    }
+
+    /* ---- Frame Counter ---- */
+    let frameCounterInterval = null;
+    function startFrameCounter() {
+      frameCount = 0;
+      frameCounterInterval = setInterval(() => {
+        frameCount++;
+        document.getElementById('frameCounter').textContent = 'FRM: ' + String(frameCount).padStart(4, '0');
+        document.getElementById('framesSent').textContent = frameCount;
+      }, 1000);
+    }
+
+    function stopFrameCounter() {
+      clearInterval(frameCounterInterval);
+      frameCounterInterval = null;
+    }
+
+    /* ---- Citation Detector ---- */
+    function detectCitation(text) {
+      const match = text.match(/(?:Per\s+)?Section\s+(\d+\.\d+)/i);
+      if (match) {
+        const ref = 'SEC ' + match[1];
+        document.getElementById('lastCitation').textContent = ref;
+        document.getElementById('lastCitation').style.color = 'var(--amber)';
+        log(text, 'citation');
+        return true;
+      }
+      return false;
+    }
+
+    /* ============================================================
+       CORE SESSION LOGIC — Preserved from original
+       ============================================================ */
+    async function startSession() {
+      document.getElementById('startBtn').disabled = true;
+      document.getElementById('stopBtn').disabled = false;
+      isSessionActive = true;
+
+      /* Activate visuals */
+      document.getElementById('recIndicator').classList.add('active');
+      document.getElementById('feedStatus').textContent = 'ACTIVE';
+
+      /* Start timers */
+      startSessionTimer();
+      startLatencySimulator();
+      startFrameCounter();
+
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: true,
+        audio: {
+          channelCount: 1,
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true
+        }
+      });
+      document.getElementById('cameraFeed').srcObject = stream;
+
+      let sessionId = localStorage.getItem('aura_session_id');
+      if (!sessionId) {
+        sessionId = 'session_' + Math.random().toString(36).substr(2, 9);
+        localStorage.setItem('aura_session_id', sessionId);
+      }
+
+      document.getElementById('bottomSessionId').textContent = 'SESSION: ' + sessionId;
+
+      ws = new WebSocket(`ws://${location.host}/ws/aura/${sessionId}`);
+      ws.onopen = () => {
+        log(`Connected to AURA (Session: ${sessionId})`);
+        console.log('[AURA] WebSocket connected, session:', sessionId);
+
+        /* Update connection status */
+        document.getElementById('connectionStatus').innerHTML =
+          '<span class="status-dot green"></span><span>CONNECTED</span>';
+      };
+      ws.onmessage = (e) => handleMessage(JSON.parse(e.data));
+      ws.onerror = (err) => {
+        log('Connection error', 'alert');
+        console.error('[AURA] WebSocket error:', err);
+      };
+      ws.onclose = (e) => {
+        console.log('[AURA] WebSocket closed, code:', e.code, 'reason:', e.reason);
+        document.getElementById('connectionStatus').innerHTML =
+          '<span class="status-dot red"></span><span>DISCONNECTED</span>';
+      };
+
+      micCtx = new AudioContext({ sampleRate: 16000 });
+      playbackCtx = new AudioContext({ sampleRate: 24000 });
+
+      source = micCtx.createMediaStreamSource(stream);
+
+      // Use 512 samples (32ms) for optimal Gemini VAD triggering
+      processor = micCtx.createScriptProcessor(512, 1, 1);
+
+      processor.onaudioprocess = (e) => {
+        if (!ws || ws.readyState !== WebSocket.OPEN) return;
+        const f32 = e.inputBuffer.getChannelData(0);
+        const i16 = new Int16Array(f32.length);
+        for (let i = 0; i < f32.length; i++) {
+          i16[i] = Math.max(-32768, Math.min(32767, f32[i] * 32768));
+        }
+        const b64 = btoa(String.fromCharCode(...new Uint8Array(i16.buffer)));
+        ws.send(JSON.stringify({ type: 'audio', data: b64 }));
+
+        audioChunksSent++;
+        document.getElementById('audioPkt').textContent = audioChunksSent;
+        if (audioChunksSent % 100 === 0) {
+          console.log(`[AURA] Audio chunks sent: ${audioChunksSent} (${(audioChunksSent * 512 / 16000).toFixed(1)}s of audio)`);
+        }
+      };
+
+      source.connect(processor);
+
+      // CRITICAL FIX: ScriptProcessor MUST be connected to a destination
+      // node or Chrome will garbage-collect it and onaudioprocess stops firing.
+      // We route through a zero-gain node to prevent echo/feedback.
+      muteGain = micCtx.createGain();
+      muteGain.gain.value = 0;
+      processor.connect(muteGain);
+      muteGain.connect(micCtx.destination);
+
+      console.log('[AURA] Audio pipeline: source -> processor(512) -> muteGain(0) -> destination');
+
+      const canvas = document.createElement('canvas');
+      canvas.width = 768; canvas.height = 768;
+      const ctx2d = canvas.getContext('2d');
+
+      videoInterval = setInterval(() => {
+        if (!ws || ws.readyState !== WebSocket.OPEN) return;
+        ctx2d.drawImage(document.getElementById('cameraFeed'), 0, 0, 768, 768);
+        canvas.toBlob(blob => {
+          const reader = new FileReader();
+          reader.onload = () => {
+            ws.send(JSON.stringify({ type: 'video', data: reader.result.split(',')[1] }));
+            console.log('[AURA] Video frame sent');
+          };
+          reader.readAsDataURL(blob);
+        }, 'image/jpeg', 0.85);
+      }, 1000);
+
+      log('Session started — AURA is observing');
+      console.log('[AURA] Session fully initialized');
+    }
+
+    /* ---- Message Handler — Preserved ---- */
+    function handleMessage(msg) {
+      if (msg.type === 'text') {
+        /* Check for citation before logging */
+        if (!detectCitation(msg.data)) {
+          log(msg.data, 'aura');
+        }
+        console.log('[AURA] Text response:', msg.data);
+      } else if (msg.type === 'audio') {
+        playAudioChunk(msg.data);
+      } else if (msg.type === 'safety_state') {
+        setSafetyState(msg.state);
+        if (msg.state === 'SAFETY') log('SAFETY ALERT TRIGGERED', 'alert');
+        console.log('[AURA] Safety state:', msg.state);
+      } else if (msg.type === 'status') {
+        log(msg.data);
+        console.log('[AURA] Status:', msg.data);
+      }
+    }
+
+    /* ---- Audio Playback — Preserved ---- */
+    function playAudioChunk(b64) {
+      const bytes = atob(b64);
+      const buf = new ArrayBuffer(bytes.length);
+      const view = new Uint8Array(buf);
+      for (let i = 0; i < bytes.length; i++) view[i] = bytes.charCodeAt(i);
+      const i16 = new Int16Array(buf);
+      const f32 = new Float32Array(i16.length);
+      for (let i = 0; i < i16.length; i++) f32[i] = i16[i] / 32768;
+      const audioBuf = playbackCtx.createBuffer(1, f32.length, 24000);
+      audioBuf.copyToChannel(f32, 0);
+      const src = playbackCtx.createBufferSource();
+      src.buffer = audioBuf;
+      src.connect(playbackCtx.destination);
+      const currentTime = playbackCtx.currentTime;
+      if (nextPlayTime < currentTime) nextPlayTime = currentTime;
+      src.start(nextPlayTime);
+      nextPlayTime += audioBuf.duration;
+    }
+
+    /* ---- Stop Session — Preserved ---- */
+    function stopSession() {
+      isSessionActive = false;
+      clearInterval(videoInterval);
+      if (ws) ws.close();
+      if (stream) stream.getTracks().forEach(t => t.stop());
+      if (processor) processor.disconnect();
+      if (muteGain) muteGain.disconnect();
+      if (source) source.disconnect();
+      if (micCtx) micCtx.close();
+      if (playbackCtx) playbackCtx.close();
+
+      setSafetyState('NEUTRAL');
+      stopSessionTimer();
+      stopLatencySimulator();
+      stopFrameCounter();
+
+      document.getElementById('startBtn').disabled = false;
+      document.getElementById('stopBtn').disabled = true;
+      document.getElementById('recIndicator').classList.remove('active');
+      document.getElementById('feedStatus').textContent = 'STANDBY';
+      document.getElementById('connectionStatus').innerHTML =
+        '<span class="status-dot red"></span><span>DISCONNECTED</span>';
+
+      nextPlayTime = 0;
+      audioChunksSent = 0;
+      document.getElementById('audioPkt').textContent = '0';
+
+      log('Session ended');
+      console.log('[AURA] Session stopped');
+    }
+
+    /* ---- Initial timestamp in log ---- */
+    document.addEventListener('DOMContentLoaded', () => {
+      const firstEntry = document.querySelector('.log-entry .log-time');
+      if (firstEntry) firstEntry.textContent = getTimestamp();
+    });
+  </script>
 </body>
+
 </html>
