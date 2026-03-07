@@ -13,8 +13,16 @@ try:
 except FileNotFoundError:
     MANUAL_CONTEXT = "Manual reference not found."
 
+_api_key = os.environ.get("GEMINI_API_KEY", "")
+if not _api_key:
+    raise RuntimeError(
+        "GEMINI_API_KEY environment variable is not set. "
+        "Set it via: gcloud run services update aura-agent "
+        "--set-env-vars GEMINI_API_KEY=<your-key>"
+    )
+
 client = genai.Client(
-    api_key=os.getenv("GEMINI_API_KEY", "dummy_key"),
+    api_key=_api_key,
     http_options={"api_version": "v1beta"}
 )
 
