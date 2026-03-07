@@ -1061,7 +1061,8 @@
 
       document.getElementById('bottomSessionId').textContent = 'SESSION: ' + sessionId;
 
-      ws = new WebSocket(`ws://${location.host}/ws/aura/${sessionId}`);
+      const wsProtocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      ws = new WebSocket(`${wsProtocol}//${location.host}/ws/aura/${sessionId}`);
       ws.onopen = () => {
         log(`Connected to AURA (Session: ${sessionId})`);
         console.log('[AURA] WebSocket connected, session:', sessionId);

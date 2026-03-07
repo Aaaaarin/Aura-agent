@@ -1,0 +1,15 @@
+venv/
+.git/
+__pycache__/
+*.pyc
+.env
+*.log
+.dockerignore
+*.md
+!docs/*.txt
+check*.py
+test_*.py
+out*.txt
+types.txt
+implementation_plan.md.resolved
+deploy.sh
